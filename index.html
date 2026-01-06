@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>KI-Zug Simulation – Ohne Hindernis</title>
+<a href="https://Autonome-Züge-Simulation.de">Zur Seite</a>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #eef2f5;
+    padding: 20px;
+}
+h1, h2 { text-align: center; }
+.controls { text-align: center; margin-bottom: 10px; }
+canvas {
+    display: block;
+    margin: auto;
+    background: white;
+    border: 2px solid #222;
+}
+.panel {
+    max-width: 1100px;
+    margin: 10px auto;
+    background: white;
+    padding: 15px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    border-left: 6px solid #222;
+}
+.ai { color: green; font-weight: bold; }
+.human { color: red; font-weight: bold; }
+        .ai2 { color: green; font-weight: bold; }
+        .human2 { color: red; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<h1>Autonomer KI-Zugbetrieb vs. Klassischer Zugbetrieb</h1>
+<h2>Simulation ohne Hindernisse (Regelbetrieb)</h2>
+<p>
+    <span class="ai2">KI-Züge</span> halten automatisch konstante Abstände.<br>
+    <span class="human2">Normale Züge</span> reagieren ungleichmäßig – Abstände schwanken.
+</p>
+
+<div class="controls">
+    Anzahl der Züge:
+    <input type="range" id="count" min="1" max="10" value="4">
+    <span id="countLabel">4</span>
+    <button onclick="resetSim()">Reset</button>
+</div>
+
+<canvas id="sim" width="1200" height="420"></canvas>
+
+<div class="panel" id="stats"></div>
+<div class="panel" id="explain"></div>
+
+<script>
+const canvas = document.getElementById("sim");
+const ctx = canvas.getContext("2d");
+
+const slider = document.getElementById("count");
+const label = document.getElementById("countLabel");
+const statsBox = document.getElementById("stats");
+const explainBox = document.getElementById("explain");
+
+const trainW = 50;
+const spacing = 120;
+const stationX = 550;
+
+let frame = 0;
+let ai = [], human = [];
+
+slider.oninput = () => {
+    label.textContent = slider.value;
+    resetSim();
+};
+
+function resetSim() {
+    frame = 0;
+    ai = [];
+    human = [];
+
+    for (let i = 0; i < slider.value; i++) {
+        ai.push({
+            x: -i * spacing,
+            y: 140,
+            speed: 2,
+            stop: 0,
+            passedStation: false
+        });
+
+        human.push({
+            x: -i * spacing,
+            y: 260,
+            speed: 1.6,
+            stop: 0,
+            late: 0,
+            passedStation: false
+        });
+    }
+}
+
+function drawTrack(y) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + 15);
+    ctx.lineTo(canvas.width, y + 15);
+    ctx.strokeStyle = "#aaa";
+    ctx.stroke();
+}
+
+function drawStation() {
+    ctx.fillStyle = "#1f618d";
+    ctx.fillRect(stationX - 6, 60, 12, 300);
+    ctx.fillText("Bahnhof", stationX - 28, 50);
+}
+
+function drawTrain(t, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(t.x, t.y, trainW, 30);
+}
+
+/* ===== KI-ZÜGE ===== */
+function updateAI() {
+    for (let i = 0; i < ai.length; i++) {
+        let t = ai[i];
+
+        // Abstandshaltung
+        if (i > 0 && ai[i-1].x - t.x < spacing) t.speed = 1;
+        else t.speed = 2;
+
+        // Bahnhof (einmal pro Runde)
+        if (!t.passedStation && t.x >= stationX) {
+            t.stop = 120;
+            t.passedStation = true;
+        }
+
+        if (t.stop > 0) {
+            t.speed = 0;
+            t.stop--;
+        }
+
+        t.x += t.speed;
+
+        if (t.x > canvas.width) {
+            t.x = -spacing;
+            t.passedStation = false;
+        }
+    }
+}
+
+/* ===== MENSCHLICHE ZÜGE ===== */
+function updateHuman() {
+    for (let t of human) {
+
+        if (!t.passedStation && t.x >= stationX) {
+            t.stop = 60 + Math.random() * 180;
+            t.passedStation = true;
+        }
+
+        if (t.stop > 0) {
+            t.speed = 0;
+            t.stop--;
+            t.late++;
+        } else {
+            t.speed = 1.6;
+        }
+
+        t.x += t.speed + (Math.random() - 0.5);
+
+        if (t.x > canvas.width) {
+            t.x = -spacing;
+            t.passedStation = false;
+        }
+    }
+}
+
+function updateStats() {
+    let aiSpeed = ai.reduce((s,t)=>s+t.speed,0)/ai.length;
+    let humanLate = human.reduce((s,t)=>s+t.late,0);
+
+    statsBox.innerHTML = `
+    <b>Live-Messwerte</b><br>
+    <span class="ai">KI-Züge:</span>
+    Ø Geschwindigkeit ${aiSpeed.toFixed(2)} | präzise Bahnhof-Stops<br>
+    <span class="human">Normale Züge:</span>
+    kumulative Verspätung ${humanLate} | Stau-Effekte sichtbar
+    `;
+}
+
+function explain() {
+    explainBox.innerHTML = `
+    <b>Erklärung:</b><br>
+    Diese Simulation zeigt den Regelbetrieb ohne Störungen.
+    KI-Züge koordinieren Bahnhofshalte exakt und halten konstante Abstände.
+    Menschliche Züge erzeugen durch variierende Haltezeiten
+    systemweite Verspätungen.
+    `;
+}
+
+function loop() {
+    frame++;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    drawTrack(140);
+    drawTrack(260);
+    drawStation();
+
+    updateAI();
+    updateHuman();
+
+    ai.forEach(t=>drawTrain(t,"green"));
+    human.forEach(t=>drawTrain(t,"red"));
+
+    updateStats();
+    explain();
+
+    requestAnimationFrame(loop);
+}
+
+resetSim();
+loop();
+</script>
+
+</body>
+</html>
